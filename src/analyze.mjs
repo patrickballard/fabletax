@@ -79,7 +79,7 @@ const byUsdDesc = (a, b) => b.usd - a.usd;
 // The inheritance tax of a run is what it cost minus what the same tokens
 // would have cost on `target`, counted only for runs that inherited a model
 // from a more expensive family than `target`.
-export function analyze({ calls, agents }, { target = 'sonnet', cap = DEFAULT_CONTEXT_CAP, now = Date.now() } = {}) {
+export function analyze({ calls, agents }, { target = 'sonnet', cap = DEFAULT_CONTEXT_CAP, now = Date.now(), runLimit = 10 } = {}) {
   const targetModel = resolveTarget(target);
   const targetRank = rankOf(targetModel);
   const mainBySession = new Map();
@@ -221,7 +221,7 @@ export function analyze({ calls, agents }, { target = 'sonnet', cap = DEFAULT_CO
     byProject: [...byProject.values()].sort(byUsdDesc),
     byDay: [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : 1)),
     byAgentType: [...byAgentType.values()].sort((a, b) => b.taxUsd - a.taxUsd),
-    topRuns: taxed.sort((a, b) => b.taxUsd - a.taxUsd).slice(0, 10),
+    topRuns: taxed.sort((a, b) => b.taxUsd - a.taxUsd).slice(0, runLimit),
     fastPremiumUsd,
     unpriced,
   };

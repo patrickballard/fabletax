@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/analyze.mjs';
-import { renderReport, money, bar, modelName, tokens, stripAnsi, visibleLength } from '../src/report.mjs';
+import { renderReport, renderCsv, money, bar, modelName, tokens, stripAnsi, visibleLength } from '../src/report.mjs';
 
 const NOW = Date.UTC(2026, 10, 10, 12);
 const DAY = 86_400_000;
@@ -391,4 +391,36 @@ test('helpers', () => {
   assert.equal(b.empty.length, 10);
   assert.equal(bar(2, 4).filled.length, 4);
   assert.equal(bar(-1, 4).filled.length, 0);
+});
+
+test('CSV exports raw USD, UTC dates, and escaped project names', () => {
+  const d = data({ runs: [{
+    model: 'claude-opus-5-5', usage: usage(M, M),
+    project: 'research, "phase\n2"', description: 'private description',
+  }] });
+  const report = analyze(d, { now: NOW, runLimit: Infinity });
+  const header = 'date,project,agent type,model,actual cost,repriced cost,tax\r\n';
+  assert.equal(renderCsv(report), header +
+    '2026-11-09,"research, ""phase\n2""",general-purpose,claude-opus-5-5,24,12,12\r\n');
+  assert.equal(renderCsv(report, { share: true }), header +
+    '2026-11-09,,general-purpose,claude-opus-5-5,24,12,12\r\n');
+});
+
+test('CSV includes every taxed run and excludes explicitly pinned runs', () => {
+  const d = data({ runs: [
+    ...Array.from({ length: 12 }, () => ({ model: 'claude-opus-5-5', usage: usage(M, M) })),
+    { model: 'claude-opus-5-5', usage: usage(M, M), pinned: 'opus' },
+  ] });
+  assert.equal(analyze(d, { now: NOW }).topRuns.length, 10);
+  const report = analyze(d, { now: NOW, runLimit: Infinity });
+  const lines = renderCsv(report).split('\r\n');
+  assert.equal(lines.length, 14);
+  assert.equal(lines.at(-1), '');
+  assert.ok(lines.slice(1, -1).every((line) =>
+    line === '2026-11-09,my-app,general-purpose,claude-opus-5-5,24,12,12'));
+});
+
+test('CSV with no taxed runs contains only the header', () => {
+  const report = analyze(data({}), { now: NOW, runLimit: Infinity });
+  assert.equal(renderCsv(report), 'date,project,agent type,model,actual cost,repriced cost,tax\r\n');
 });

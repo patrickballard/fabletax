@@ -102,6 +102,26 @@ function box(lines, edge) {
 
 const tildePath = (p, home) => (home && p.startsWith(home) ? `~${p.slice(home.length)}` : p);
 
+function csvField(value) {
+  const text = String(value ?? '');
+  return /[,"\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
+}
+
+// Keep sub-cent costs without the dollar signs or grouping used in the terminal.
+const csvUsd = (usd) => usd.toFixed(10).replace(/\.?0+$/, '');
+
+export function renderCsv(report, { share = false } = {}) {
+  const rows = ['date,project,agent type,model,actual cost,repriced cost,tax'];
+  for (const run of report.topRuns) {
+    rows.push([
+      new Date(run.ts).toISOString().slice(0, 10),
+      share ? '' : run.project, run.agentType, run.model,
+      csvUsd(run.usd), csvUsd(run.repricedUsd), csvUsd(run.taxUsd),
+    ].map(csvField).join(','));
+  }
+  return rows.join('\r\n') + '\r\n';
+}
+
 // opts: { color, share, verbose, days, all, claudeDir, home }
 export function renderReport(report, config, opts = {}) {
   const { color = false, share = false, verbose = false, all = false } = opts;

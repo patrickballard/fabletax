@@ -5,7 +5,7 @@ import { loadTranscripts, defaultClaudeDir } from './transcripts.mjs';
 import { analyze, DEFAULT_CONTEXT_CAP } from './analyze.mjs';
 import { auditConfig } from './config.mjs';
 import { planFix, applyFix, undoFix } from './fix.mjs';
-import { renderReport, tokens } from './report.mjs';
+import { renderCsv, renderReport, tokens } from './report.mjs';
 import { ALIASES, PRICES, PRICES_AS_OF, PRICES_SOURCE, resolveTarget } from './prices.mjs';
 
 const DAY_MS = 86_400_000;
@@ -24,6 +24,7 @@ Audit options
   --as <model>         reprice on sonnet (default), haiku, or a model id
   --cap <tokens>       context size the bloat tax is measured above (200k)
   --json               print { report, config } as JSON and nothing else
+  --csv                print one CSV row per taxed subagent run (UTC dates, USD)
   --share              leave project names and descriptions out
   --verbose            also show descriptions, projects and finding details
   --no-color           plain output (also NO_COLOR, or when not a terminal)
@@ -49,6 +50,7 @@ const FLAGS = {
   '--as': { key: 'as', value: true },
   '--cap': { key: 'cap', value: true },
   '--json': { key: 'json' },
+  '--csv': { key: 'csv' },
   '--share': { key: 'share' },
   '--verbose': { key: 'verbose' },
   '--no-color': { key: 'noColor' },
@@ -67,7 +69,7 @@ const FLAGS = {
 };
 
 const ALLOWED = {
-  audit: ['days', 'all', 'project', 'as', 'cap', 'json', 'share', 'verbose', 'noColor', 'claudeDir', 'help', 'version'],
+  audit: ['days', 'all', 'project', 'as', 'cap', 'json', 'csv', 'share', 'verbose', 'noColor', 'claudeDir', 'help', 'version'],
   fix: ['yes', 'undo', 'model', 'cap', 'noHook', 'noAgents', 'noCompact', 'noColor', 'claudeDir', 'help', 'version'],
   prices: ['noColor', 'help', 'version'],
 };
@@ -171,6 +173,7 @@ function redact(report) {
 }
 
 async function runAudit(opts, ctx) {
+  if (opts.csv && opts.json) throw new UsageError('choose either --csv or --json');
   const days = opts.days === undefined ? 30 : positiveInt(opts.days, '--days');
   const target = targetOrUsage(opts.as || 'sonnet', '--as');
   const cap = opts.cap === undefined ? DEFAULT_CONTEXT_CAP : parseCap(opts.cap);
@@ -180,7 +183,11 @@ async function runAudit(opts, ctx) {
     sinceMs: opts.all ? 0 : now - days * DAY_MS,
     project: opts.project || null,
   });
-  const report = analyze(loaded, { target, cap, now });
+  const report = analyze(loaded, { target, cap, now, runLimit: opts.csv ? Infinity : undefined });
+  if (opts.csv) {
+    ctx.stdout.write(renderCsv(report, { share: opts.share }));
+    return 0;
+  }
   const config = await auditConfig({ claudeDir: ctx.claudeDir, cwd: ctx.cwd, env: ctx.env, latestVersion: loaded.stats?.latestVersion, cap });
 
   if (opts.json) {
